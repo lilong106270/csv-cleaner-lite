@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CSV Cleaner Lite — free CSV cleaner that runs offline in your browser</title>
+<style>
+  *{box-sizing:border-box}
+  body{font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif;margin:0;background:#0f172a;color:#e2e8f0}
+  .wrap{max-width:960px;margin:0 auto;padding:32px 20px 64px}
+  h1{font-size:32px;margin:0 0 8px;color:#fff}
+  h1 span{color:#fbbf24}
+  .sub{color:#94a3b8;margin:0 0 24px}
+  .card{background:#1e293b;border:1px solid #334155;border-radius:14px;padding:20px;margin-bottom:20px}
+  .drop{border:2px dashed #64748b;border-radius:12px;padding:36px 20px;text-align:center;color:#cbd5e1;cursor:pointer}
+  .drop:hover,.drop.over{border-color:#fbbf24;background:#0f172a}
+  .drop b{color:#fff}
+  button{background:#f59e0b;color:#111827;border:0;border-radius:10px;padding:12px 22px;font-size:16px;font-weight:700;cursor:pointer}
+  button:disabled{background:#475569;color:#94a3b8;cursor:not-allowed}
+  button.ghost{background:#334155;color:#e2e8f0}
+  .row{display:flex;gap:16px;flex-wrap:wrap;align-items:center}
+  .opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px 24px;margin-top:6px}
+  label{display:block;font-size:14px;color:#cbd5e1}
+  label input,select{margin-right:6px}
+  select,input[type=number]{background:#0f172a;color:#e2e8f0;border:1px solid #475569;border-radius:8px;padding:8px}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin-top:16px}
+  .stat{background:#0f172a;border:1px solid #334155;border-radius:10px;padding:14px;text-align:center}
+  .stat .n{font-size:26px;font-weight:800;color:#fbbf24}
+  .stat .t{font-size:12px;color:#94a3b8;margin-top:4px}
+  table{width:100%;border-collapse:collapse;font-size:13px;margin-top:12px}
+  th,td{border:1px solid #334155;padding:6px 8px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px}
+  th{background:#0f172a;color:#fbbf24}
+  .note{font-size:13px;color:#94a3b8}
+  .ok{color:#4ade80}.warn{color:#fbbf24}
+  #log{font-size:13px;color:#94a3b8;white-space:pre-wrap}
+  progress{width:100%;height:10px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>CSV Cleaner <span>Lite</span></h1>
+  <p class="sub">Drop a CSV in, clean it, download it. No uploads, no servers, no sign-up — your file never leaves this page.</p>
+  <div class="card" style="border-color:#f59e0b"><b>Free edition:</b> cleans up to <b>1,000 rows</b> per file. Need bigger files (up to ~100,000 rows) with no row limit? <a style="color:#fbbf24" href="https://buy.stripe.com/7sYcN4gYp2XzdVB6ZIbAs04">CSV Cleaner Pro — $19, one-time</a>.</div>
+
+  <div class="card">
+    <div class="drop" id="drop"><b>Drop your CSV file here</b><br>or click to choose a file<br><span class="note">Works offline. Free edition limit: 1,000 rows per file.</span></div>
+    <input type="file" id="file" accept=".csv,text/csv" hidden>
+    <p class="note" id="fileinfo">No file loaded.</p>
+    <progress id="prog" value="0" max="100" hidden></progress>
+    <p id="log"></p>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0">Cleaning options</h2>
+    <div class="opts">
+      <label><input type="checkbox" id="optTrim" checked> Trim leading/trailing spaces</label>
+      <label><input type="checkbox" id="optEmptyRows" checked> Remove empty rows</label>
+      <label><input type="checkbox" id="optEmptyCols" checked> Remove empty columns</label>
+      <label><input type="checkbox" id="optDedupe" checked> Remove duplicate rows</label>
+      <label>Dedupe scope:
+        <select id="optDedupeScope"><option value="all">Whole row</option><option value="first">First column</option></select>
+      </label>
+      <label>Case:
+        <select id="optCase"><option value="keep">Keep as-is</option><option value="lower">lowercase</option><option value="upper">UPPERCASE</option><option value="proper">Proper Case</option></select>
+      </label>
+      <label><input type="checkbox" id="optHeader" checked> First row is a header</label>
+    </div>
+    <div class="row" style="margin-top:18px">
+      <button id="cleanBtn" disabled>Clean my CSV</button>
+      <button id="dlBtn" class="ghost" disabled>Download cleaned CSV</button>
+      <button id="resetBtn" class="ghost">Reset</button>
+    </div>
+    <div class="stats" id="stats" hidden>
+      <div class="stat"><div class="n" id="sIn">0</div><div class="t">rows in</div></div>
+      <div class="stat"><div class="n" id="sOut">0</div><div class="t">rows out</div></div>
+      <div class="stat"><div class="n" id="sDup">0</div><div class="t">duplicates removed</div></div>
+      <div class="stat"><div class="n" id="sEmpty">0</div><div class="t">empty rows removed</div></div>
+      <div class="stat"><div class="n" id="sCols">0</div><div class="t">empty columns removed</div></div>
+    </div>
+    <div id="preview"></div>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0">How it works</h2>
+    <ol class="note" style="line-height:1.8">
+      <li>Open this file in any modern browser (Chrome, Edge, Firefox, Safari). No internet needed.</li>
+      <li>Drop a CSV file in. Quoted fields, commas inside quotes, and embedded line breaks are handled.</li>
+      <li>Pick your cleaning options, click <b>Clean my CSV</b>, check the stats, then download the result.</li>
+      <li>Your data is processed only in this browser tab and is never sent anywhere.</li>
+    </ol>
+    <p class="note">Lite limits: up to 1,000 rows per file. <a style="color:#fbbf24" href="https://buy.stripe.com/7sYcN4gYp2XzdVB6ZIbAs04">CSV Cleaner Pro</a> removes the row limit and comfortably handles files up to 50 MB / about 100,000 rows. Always keep a backup of your original file — dedupe and empty-row removal change data by design.</p>
+    <p class="note">CSV Cleaner Lite — free edition, MIT license. Source: this single file.</p>
+  </div>
+</div>
+<script>
+"use strict";
+/* CSV Cleaner Lite (free edition, 1,000-row limit) — core logic.
+   parseCSV / cleanRows / toCSV are pure functions and are exposed on
+   globalThis so they can be unit-tested outside a browser. */
+
+function parseCSV(text){
+  var rows=[], row=[], field="", inQuotes=false, i=0;
+  // Normalise line endings first.
+  text = text.replace(/\r\n/g,"\n").replace(/\r/g,"\n");
+  while(i < text.length){
+    var c = text[i];
+    if(inQuotes){
+      if(c === '"'){
+        if(text[i+1] === '"'){ field += '"'; i += 2; continue; }
+        inQuotes = false; i++; continue;
+      }
+      field += c; i++; continue;
+    }
+    if(c === '"'){ inQuotes = true; i++; continue; }
+    if(c === ','){ row.push(field); field=""; i++; continue; }
+    if(c === '\n'){ row.push(field); field=""; rows.push(row); row=[]; i++; continue; }
+    field += c; i++;
+  }
+  // Last line (no trailing newline).
+  if(field !== "" || row.length){ row.push(field); rows.push(row); }
+  return rows;
+}
+
+function properCase(s){
+  return s.toLowerCase().replace(/(^|\s|-|')[a-z]/g, function(m){ return m.toUpperCase(); });
+}
+
+function applyCase(s, mode){
+  if(mode === "lower") return s.toLowerCase();
+  if(mode === "upper") return s.toUpperCase();
+  if(mode === "proper") return properCase(s);
+  return s;
+}
+
+/* opts: {trim, emptyRows, emptyCols, dedupe, dedupeScope, caseMode, hasHeader}
+   Returns {rows, stats:{inRows, outRows, dupes, emptyRows, emptyCols}}. */
+function cleanRows(inputRows, opts){
+  var stats = {inRows: inputRows.length, outRows: 0, dupes: 0, emptyRows: 0, emptyCols: 0};
+  if(!inputRows.length) return {rows: [], stats: stats};
+  var header = null, body = inputRows;
+  if(opts.hasHeader){ header = inputRows[0].slice(); body = inputRows.slice(1); }
+  var maxCols = 0, r, c;
+  for(r=0;r<body.length;r++) if(body[r].length > maxCols) maxCols = body[r].length;
+  // Normalise row lengths.
+  var rows = body.map(function(row){
+    var out = row.slice();
+    while(out.length < maxCols) out.push("");
+    return out;
+  });
+  // Trim + case.
+  if(opts.trim || opts.caseMode !== "keep"){
+    rows = rows.map(function(row){
+      return row.map(function(v){
+        var s = opts.trim ? v.trim() : v;
+        return applyCase(s, opts.caseMode);
+      });
+    });
+    if(header){
+      header = header.map(function(v){
+        var s = opts.trim ? v.trim() : v;
+        return applyCase(s, opts.caseMode);
+      });
+    }
+  }
+  // Empty rows.
+  if(opts.emptyRows){
+    var kept = [];
+    for(r=0;r<rows.length;r++){
+      if(rows[r].every(function(v){ return v === ""; })){ stats.emptyRows++; }
+      else kept.push(rows[r]);
+    }
+    rows = kept;
+  }
+  // Empty columns (all values empty, header empty too).
+  if(opts.emptyCols){
+    var keepCols = [];
+    for(c=0;c<maxCols;c++){
+      // A column is empty when every data cell is empty, even if it has a
+      // header label (a named column with zero values is a stray column).
+      var allEmpty = rows.every(function(row){ return row[c] === ""; });
+      if(!allEmpty) keepCols.push(c); else stats.emptyCols++;
+    }
+    rows = rows.map(function(row){ return keepCols.map(function(ci){ return row[ci]; }); });
+    if(header) header = keepCols.map(function(ci){ return header[ci]; });
+  }
+  // Dedupe.
+  if(opts.dedupe){
+    var seen = new Set(), kept2 = [];
+    for(r=0;r<rows.length;r++){
+      var key = opts.dedupeScope === "first" ? rows[r][0] : JSON.stringify(rows[r]);
+      if(seen.has(key)){ stats.dupes++; }
+      else { seen.add(key); kept2.push(rows[r]); }
+    }
+    rows = kept2;
+  }
+  var out = header ? [header].concat(rows) : rows;
+  stats.outRows = out.length;
+  return {rows: out, stats: stats};
+}
+
+function toCSV(rows){
+  return rows.map(function(row){
+    return row.map(function(v){
+      v = String(v == null ? "" : v);
+      if(/[",\n]/.test(v)) return '"' + v.replace(/"/g,'""') + '"';
+      return v;
+    }).join(",");
+  }).join("\n") + "\n";
+}
+
+if(typeof globalThis !== "undefined"){
+  globalThis.CSV_CLEANER = {parseCSV: parseCSV, cleanRows: cleanRows, toCSV: toCSV};
+}
+
+/* ---- Browser UI (runs only when a DOM exists) ---- */
+if(typeof document !== "undefined"){
+  var state = {text: "", rows: null, cleaned: null, fileName: "cleaned.csv"};
+  var $ = function(id){ return document.getElementById(id); };
+  var drop = $("drop"), fileInput = $("file");
+
+  drop.addEventListener("click", function(){ fileInput.click(); });
+  drop.addEventListener("dragover", function(e){ e.preventDefault(); drop.classList.add("over"); });
+  drop.addEventListener("dragleave", function(){ drop.classList.remove("over"); });
+  drop.addEventListener("drop", function(e){
+    e.preventDefault(); drop.classList.remove("over");
+    if(e.dataTransfer.files.length) loadFile(e.dataTransfer.files[0]);
+  });
+  fileInput.addEventListener("change", function(){ if(fileInput.files.length) loadFile(fileInput.files[0]); });
+
+  function log(msg, cls){ var el = $("log"); el.textContent = msg; el.className = cls || ""; }
+
+  function loadFile(f){
+    if(f.size > 50*1024*1024){ log("File is over the 50 MB limit. Split it first.", "warn"); return; }
+    state.fileName = f.name.replace(/\.csv$/i, "") + "-cleaned.csv";
+    $("fileinfo").textContent = "Loaded: " + f.name + " (" + (f.size/1024).toFixed(1) + " KB)";
+    var reader = new FileReader();
+    var prog = $("prog"); prog.hidden = false; prog.value = 10;
+    reader.onload = function(){
+      prog.value = 40;
+      // Parse in a macrotask so the UI can paint progress.
+      setTimeout(function(){
+        state.text = reader.result;
+        state.rows = parseCSV(state.text);
+        prog.value = 100;
+        if(state.rows.length > 1000){ log("This file has " + state.rows.length + " rows. The free Lite edition cleans up to 1,000 rows — trim the file, or use CSV Cleaner Pro (no row limit): https://buy.stripe.com/7sYcN4gYp2XzdVB6ZIbAs04", "warn"); $("cleanBtn").disabled = true; return; }
+        log("Parsed " + state.rows.length + " rows (including header, if any). Choose options and click Clean my CSV.", "ok");
+        $("cleanBtn").disabled = false;
+      }, 30);
+    };
+    reader.onerror = function(){ log("Could not read that file.", "warn"); };
+    reader.readAsText(f);
+  }
+
+  $("cleanBtn").addEventListener("click", function(){
+    if(!state.rows) return;
+    var opts = {
+      trim: $("optTrim").checked, emptyRows: $("optEmptyRows").checked,
+      emptyCols: $("optEmptyCols").checked, dedupe: $("optDedupe").checked,
+      dedupeScope: $("optDedupeScope").value, caseMode: $("optCase").value,
+      hasHeader: $("optHeader").checked
+    };
+    var prog = $("prog"); prog.hidden = false; prog.value = 20;
+    setTimeout(function(){
+      var result = cleanRows(state.rows, opts);
+      state.cleaned = result.rows;
+      prog.value = 100;
+      var s = result.stats;
+      $("stats").hidden = false;
+      $("sIn").textContent = s.inRows; $("sOut").textContent = s.outRows;
+      $("sDup").textContent = s.dupes; $("sEmpty").textContent = s.emptyRows;
+      $("sCols").textContent = s.emptyCols;
+      log("Done. " + s.dupes + " duplicate(s), " + s.emptyRows + " empty row(s), " + s.emptyCols + " empty column(s) removed.", "ok");
+      $("dlBtn").disabled = false;
+      // Preview first 6 rows.
+      var prev = state.cleaned.slice(0, 6);
+      var html = "<table><tr>" + prev[0].map(function(h){ return "<th>" + esc(h) + "</th>"; }).join("") + "</tr>";
+      for(var i=1;i<prev.length;i++){
+        html += "<tr>" + prev[i].map(function(v){ return "<td>" + esc(v) + "</td>"; }).join("") + "</tr>";
+      }
+      $("preview").innerHTML = html + "</table><p class='note'>Preview: first 6 rows.</p>";
+    }, 30);
+  });
+
+  function esc(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+
+  $("dlBtn").addEventListener("click", function(){
+    if(!state.cleaned) return;
+    var blob = new Blob([toCSV(state.cleaned)], {type: "text/csv;charset=utf-8"});
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = state.fileName;
+    document.body.appendChild(a); a.click();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  });
+
+  $("resetBtn").addEventListener("click", function(){
+    state = {text: "", rows: null, cleaned: null, fileName: "cleaned.csv"};
+    $("fileinfo").textContent = "No file loaded.";
+    $("log").textContent = ""; $("stats").hidden = true;
+    $("preview").innerHTML = ""; $("prog").hidden = true;
+    $("cleanBtn").disabled = true; $("dlBtn").disabled = true;
+    fileInput.value = "";
+  });
+}
+</script>
+</body>
+</html>
