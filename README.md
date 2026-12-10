@@ -29,6 +29,10 @@ and is part of the
 [Offline Tools Bundle](https://buy.stripe.com/9B67sK9vX1TvbNtgAibAs0i)
 ($39 for four offline tools).
 
+## Support
+
+If this tool saves you time, you can support its development on my Ko-fi page: https://ko-fi.com/lilong — the full versions of my tools are listed there too.
+
 ## License
 
 MIT — see `LICENSE`.
